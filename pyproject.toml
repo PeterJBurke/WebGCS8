@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "webgcs8"
+version = "1.0.0"
+description = "Web-based Ground Control Station for MAVLink-compatible drones"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "flask>=2.3.0",
+    "flask-socketio>=5.3.0",
+    "pymavlink>=2.4.37",
+    "python-socketio[client]>=5.8.0",
+    "eventlet>=0.33.3",
+    "requests>=2.31.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+    "playwright>=1.37.0",
+    "pytest-cov>=4.1.0",
+]
+dev = [
+    "black>=23.7.0",
+    "ruff>=0.0.278",
+]
+
+[tool.ruff]
+line-length = 88
+select = ["E", "F", "W", "I"]
+ignore = []
+
+[tool.black]
+line-length = 88
+
+[tool.hatch.build.targets.wheel]
+packages = ["webgcs"]
+
+[dependency-groups]
+test = [
+    "playwright>=1.48.0",
+    "pytest-playwright>=0.5.2",
+]

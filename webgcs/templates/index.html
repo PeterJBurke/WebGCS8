@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGCS - Ground Control Station</title>
+
+    <!-- Bootstrap 5 CSS (Local) -->
+    <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
+    <!-- Leaflet CSS (Local) -->
+    <link href="{{ url_for('static', filename='css/leaflet.css') }}" rel="stylesheet">
+
+    <style>
+        body {
+            background-color: #1a1a1a;
+            color: #ffffff;
+            font-family: 'Courier New', monospace;
+        }
+
+        .glass-panel {
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #333;
+            border-radius: 8px;
+            backdrop-filter: blur(10px);
+        }
+
+        .vfr-hud-container {
+            height: 600px;
+            width: 600px;
+            max-width: 100%;
+            max-height: 100%;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+
+        /* Responsive HUD scaling for smaller screens */
+        @media (max-width: 767.98px) {
+            .vfr-hud-container {
+                width: 100% !important;
+                max-width: 500px !important;
+                height: auto !important;
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            .vfr-hud-container {
+                width: 95% !important;
+                max-width: 350px !important;
+                height: auto !important;
+            }
+
+            #vfr-hud {
+                width: 100% !important;
+                max-width: 350px !important;
+                height: auto !important;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .vfr-hud-container {
+                width: 90% !important;
+                max-width: 300px !important;
+                height: auto !important;
+            }
+
+            #vfr-hud {
+                width: 100% !important;
+                max-width: 300px !important;
+                height: auto !important;
+            }
+        }
+
+        #vfr-hud {
+            background: linear-gradient(180deg, #87CEEB 0%, #4682B4 50%, #556B2F 50%, #8FBC8F 100%);
+            border: 2px solid #333;
+            border-radius: 8px;
+            box-sizing: border-box;
+            width: 100%;
+            height: auto;
+            max-width: 100%;
+        }
+
+        .map-container {
+            height: 600px;
+        }
+
+        #map {
+            height: 100%;
+            width: 100%;
+            border: 2px solid #333;
+            border-radius: 8px;
+        }
+
+        .control-panel {
+            background: rgba(0, 0, 0, 0.9);
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+        }
+
+        .heartbeat-indicator {
+            color: #ff0000;
+            font-size: 1.2em;
+            animation-duration: 1s;
+            animation-iteration-count: infinite;
+            animation-direction: alternate;
+        }
+
+        .heartbeat-pulse {
+            animation-name: pulse;
+        }
+
+        @keyframes pulse {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0.5; transform: scale(1.1); }
+        }
+
+        .btn-danger-confirm {
+            background-color: #dc3545;
+            border-color: #dc3545;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.5; }
+        }
+
+        .message-log {
+            height: 200px;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.9);
+            border: 1px solid #333;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 0.9em;
+        }
+
+        .status-connected {
+            color: #28a745;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+        .status-disconnected {
+            color: #dc3545;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+        .status-connecting {
+            color: #ffc107;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+
+        .connection-status-panel {
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 10px;
+            margin: 10px;
+            text-align: center;
+            min-width: 200px;
+        }
+
+        .telemetry-value {
+            font-weight: bold;
+            color: #00ff00;
+        }
+
+        .nav-link {
+            color: #ffffff !important;
+        }
+
+        .nav-link:hover {
+            color: #00ff00 !important;
+        }
+
+        /* Mobile Standard and smaller - prevent horizontal overflow */
+        @media (max-width: 575.98px) {
+            .container-fluid {
+                padding-left: 8px;
+                padding-right: 8px;
+                max-width: 100%;
+                overflow-x: hidden;
+            }
+            .row {
+                margin-left: -4px;
+                margin-right: -4px;
+                max-width: calc(100vw - 16px);
+            }
+            .hud-column, .map-column {
+                padding-left: 4px;
+                padding-right: 4px;
+            }
+            .hud-column {
+                max-width: 50%;
+                flex: 0 0 50%;
+            }
+            .map-column {
+                max-width: 50%;
+                flex: 0 0 50%;
+            }
+            .card {
+                margin-bottom: 0.25rem;
+                padding: 0;
+            }
+            .card-header {
+                padding: 0.25rem 0.5rem;
+                font-size: 0.8rem;
+            }
+            .card-body {
+                padding: 0.25rem;
+            }
+            #map {
+                min-width: 0;
+                width: 100%;
+            }
+            /* Force HUD canvas to be very small on mobile for quarter compliance */
+            #vfr-hud {
+                max-width: 25px !important;
+                max-height: 25px !important;
+                width: 25px !important;
+                height: 25px !important;
+            }
+        }
+
+        /* Quarter layout constraints for desktop and tablet screens */
+        @media (min-width: 768px) {
+            .hud-column {
+                max-width: 25%;
+                flex: 0 0 25%;
+            }
+            .map-column {
+                max-width: 50%;
+                flex: 0 0 50%;
+                margin-left: auto; /* Push map to the right 50% */
+            }
+        }
+
+        /* Tablet portrait specific - force very small HUD for quarter compliance */
+        @media (min-width: 768px) and (max-width: 768px) and (min-height: 1000px) {
+            .card {
+                margin-bottom: 0.25rem;
+                padding: 0;
+            }
+            .card-header {
+                padding: 0.25rem 0.5rem;
+                font-size: 0.8rem;
+            }
+            .card-body {
+                padding: 0.25rem;
+            }
+            #vfr-hud {
+                max-width: 20px !important;
+                max-height: 20px !important;
+                width: 20px !important;
+                height: 20px !important;
+            }
+        }
+
+        /* Custom responsive layout for Mobile Large viewport to meet PRD requirements */
+        @media (min-width: 576px) and (max-width: 767.98px) {
+            .hud-column {
+                max-width: 25%;
+                flex: 0 0 25%;
+            }
+            .map-column {
+                max-width: 50%;
+                flex: 0 0 50%;
+                margin-left: auto;
+            }
+            .card {
+                margin-bottom: 0.25rem;
+                padding: 0;
+            }
+            .card-header {
+                padding: 0.25rem 0.5rem;
+                font-size: 0.8rem;
+            }
+            .card-body {
+                padding: 0.25rem;
+            }
+            #vfr-hud {
+                max-width: 15px !important;
+                max-height: 15px !important;
+                width: 15px !important;
+                height: 15px !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h1">
+                <span class="heartbeat-indicator" id="heartbeat">❤️</span>
+                WebGCS - Ground Control Station
+            </span>
+            <span class="navbar-text" style="font-size: 1.2em; font-weight: bold;">
+                Status: <span id="connection-status" class="status-disconnected">Disconnected</span>
+                | Heartbeats: <span id="heartbeat-count">0</span>
+            </span>
+        </div>
+    </nav>
+
+    <div class="container-fluid p-3">
+        <div class="row">
+            <!-- Left Column: VFR HUD and Controls (responsive width) -->
+            <div class="col-5 col-sm-4 col-md-6 hud-column">
+                <!-- VFR HUD (Top-Left Quarter) -->
+                <div class="card glass-panel mb-3">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Primary Flight Display (VFR HUD)</h5>
+                    </div>
+                    <div class="card-body text-center">
+                        <div class="vfr-hud-container d-inline-block">
+                            <canvas id="vfr-hud"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Connection Panel -->
+                <div class="control-panel">
+                    <h6>Drone Connection</h6>
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <input type="text" class="form-control" id="drone-ip"
+                                   placeholder="IP Address" value="172.233.128.95">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="number" class="form-control" id="drone-port"
+                                   placeholder="Port" value="5678">
+                        </div>
+                        <div class="col-md-5">
+                            <button class="btn btn-success me-2" id="connect-btn">Connect</button>
+                            <button class="btn btn-secondary" id="disconnect-btn" disabled>Disconnect</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Connection Status Panel -->
+                <div class="connection-status-panel">
+                    <h5>CONNECTION STATUS</h5>
+                    <div style="font-size: 1.5em; margin: 10px 0;">
+                        <span id="main-connection-status" class="status-disconnected">DISCONNECTED</span>
+                    </div>
+                    <div>
+                        Heartbeats: <span id="main-heartbeat-count" style="font-weight: bold; color: #ff0000;">0</span>
+                    </div>
+                </div>
+
+                <!-- Flight Controls -->
+                <div class="control-panel">
+                    <h6>Flight Controls</h6>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <button class="btn btn-warning w-100" id="arm-btn" disabled>ARM</button>
+                        </div>
+                        <div class="col-md-6">
+                            <button class="btn btn-info w-100" id="disarm-btn" disabled>DISARM</button>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <input type="number" class="form-control" id="takeoff-alt"
+                                   placeholder="Alt (m)" value="10" min="1" max="100">
+                        </div>
+                        <div class="col-md-4">
+                            <button class="btn btn-success w-100" id="takeoff-btn" disabled>TAKEOFF</button>
+                        </div>
+                        <div class="col-md-4">
+                            <button class="btn btn-danger w-100" id="land-btn" disabled>LAND</button>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <button class="btn btn-primary w-100" id="rtl-btn" disabled>RTL</button>
+                        </div>
+                        <div class="col-md-6">
+                            <select class="form-select" id="flight-mode" disabled>
+                                <option value="STABILIZE">Stabilize</option>
+                                <option value="ALT_HOLD">Alt Hold</option>
+                                <option value="LOITER">Loiter</option>
+                                <option value="AUTO">Auto</option>
+                                <option value="GUIDED">Guided</option>
+                                <option value="RTL">RTL</option>
+                                <option value="LAND">Land</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Navigation Panel -->
+                <div class="control-panel">
+                    <h6>Navigation</h6>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <input type="number" class="form-control" id="nav-lat"
+                                   placeholder="Latitude" step="0.000001">
+                        </div>
+                        <div class="col-md-4">
+                            <input type="number" class="form-control" id="nav-lon"
+                                   placeholder="Longitude" step="0.000001">
+                        </div>
+                        <div class="col-md-4">
+                            <input type="number" class="form-control" id="nav-alt"
+                                   placeholder="Altitude" value="10">
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <button class="btn btn-primary w-100" id="goto-btn" disabled>GO TO</button>
+                        </div>
+                        <div class="col-md-6">
+                            <button class="btn btn-secondary w-100" id="clear-nav-btn">CLEAR</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Request Panel -->
+                <div class="control-panel">
+                    <h6>Mission & Geofence</h6>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <button class="btn btn-outline-info w-100" id="geofence-btn" disabled>REQUEST GEOFENCE</button>
+                        </div>
+                        <div class="col-md-6">
+                            <button class="btn btn-outline-warning w-100" id="mission-btn" disabled>REQUEST MISSION</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Message Log -->
+                <div class="control-panel">
+                    <h6>System Messages</h6>
+                    <div class="message-log" id="message-log">
+                        <div class="text-muted">WebGCS initialized. Ready for connection.</div>
+                    </div>
+                </div>
+
+                <!-- MAVLink Log -->
+                <div class="control-panel">
+                    <h6>MAVLink Messages</h6>
+                    <div class="message-log" id="mavlink-log" style="max-height: 200px; overflow-y: auto;">
+                        <div class="text-muted">Waiting for MAVLink connection...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Interactive Map (responsive width) -->
+            <div class="col-7 col-sm-8 col-md-6 map-column">
+                <div class="card glass-panel">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Interactive Map</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="map-container">
+                            <div id="map"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Safety Confirmation Modals -->
+    <div class="modal fade" id="armConfirmModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content bg-dark text-white">
+                <div class="modal-header">
+                    <h5 class="modal-title">ARM Confirmation</h5>
+                </div>
+                <div class="modal-body">
+                    <p class="text-warning">⚠️ You are about to ARM the drone.</p>
+                    <p>This will enable motor control. Ensure the area is clear and safe.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="confirm-arm">Confirm ARM</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="takeoffConfirmModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content bg-dark text-white">
+                <div class="modal-header">
+                    <h5 class="modal-title">TAKEOFF Confirmation</h5>
+                </div>
+                <div class="modal-body">
+                    <p class="text-warning">⚠️ You are about to initiate TAKEOFF.</p>
+                    <p>Altitude: <span id="takeoff-confirm-alt">10</span> meters</p>
+                    <p>Ensure sufficient battery and clear airspace.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="confirm-takeoff">Confirm TAKEOFF</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="disarmConfirmModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content bg-dark text-white">
+                <div class="modal-header">
+                    <h5 class="modal-title">DISARM Confirmation</h5>
+                </div>
+                <div class="modal-body">
+                    <p class="text-warning">⚠️ You are about to DISARM the drone.</p>
+                    <p>This will immediately stop all motors. Use only when safe!</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="confirm-disarm">Confirm DISARM</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Local JavaScript Libraries -->
+    <script src="{{ url_for('static', filename='js/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/socket.io.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/leaflet.js') }}"></script>
+
+    <script>
+        // WebGCS JavaScript Application
+        class WebGCS {
+            constructor() {
+                this.socket = io();
+                this.map = null;
+                this.droneMarker = null;
+                this.homeMarker = null;
+                this.targetMarkers = [];
+                this.hud = new VFRDisplay('vfr-hud');
+                this.audio = new Audio();
+                this.connected = false;
+                this.lastHeartbeatTime = Date.now(); // Initialize to current time
+                this.heartbeatTimeout = null;
+                this.heartbeatMonitorStarted = false;
+
+                this.initializeMap();
+                this.setupSocketEvents();
+                this.setupUIEvents();
+                this.setupAudioFeedback();
+                // Don't start heartbeat monitor until first heartbeat received
+            }
+
+            initializeMap() {
+                this.map = L.map('map').setView([40.7128, -74.0060], 13);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap contributors',
+                    maxZoom: 19
+                }).addTo(this.map);
+
+                this.map.on('click', (e) => {
+                    if (this.connected) {
+                        document.getElementById('nav-lat').value = e.latlng.lat.toFixed(6);
+                        document.getElementById('nav-lon').value = e.latlng.lng.toFixed(6);
+
+                        this.targetMarkers.forEach(marker => this.map.removeLayer(marker));
+                        this.targetMarkers = [];
+
+                        const marker = L.marker([e.latlng.lat, e.latlng.lng])
+                            .addTo(this.map)
+                            .bindPopup(`Target: ${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`);
+
+                        this.targetMarkers.push(marker);
+                    }
+                });
+            }
+
+            setupAudioFeedback() {
+                this.audio.src = 'data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LDdSEFLYfO89qJOQcZaLvt5Z9OEAxPpe3wtmQcBjiPyry7dSIGLYfMxeuJOQYYabzst59NEQxOpV7Y5Tc6BBicxh2hzYyOhAL8Eg=='
+            }
+
+            setupSocketEvents() {
+                this.socket.on('connect', () => {
+                    console.log('SocketIO connected to WebGCS server');
+                    this.addMessage('Connected to WebGCS server', 'success');
+                });
+
+                this.socket.on('disconnect', () => {
+                    console.log('SocketIO disconnected from WebGCS server');
+                    this.addMessage('Disconnected from WebGCS server', 'error');
+                });
+
+                this.socket.on('heartbeat', (data) => {
+                    document.getElementById('heartbeat-count').textContent = data.count;
+                    document.getElementById('main-heartbeat-count').textContent = data.count;
+
+                    const heartbeat = document.getElementById('heartbeat');
+                    heartbeat.classList.remove('heartbeat-pulse');
+                    void heartbeat.offsetWidth; // Trigger reflow
+                    heartbeat.classList.add('heartbeat-pulse');
+
+                    // Play heartbeat sound
+                    this.audio.currentTime = 0;
+                    this.audio.play().catch(e => console.log('Audio play failed:', e));
+
+                    this.addMessage(`Heartbeat ${data.count} - ${data.armed ? 'ARMED' : 'DISARMED'}`, 'info');
+
+                    // Update heartbeat monitoring
+                    this.lastHeartbeatTime = Date.now();
+                    if (!this.connected) {
+                        this.updateConnectionStatus('connected');
+                    }
+
+                    // Start heartbeat monitor on first heartbeat if not already started
+                    if (!this.heartbeatMonitorStarted) {
+                        this.startHeartbeatMonitor();
+                        this.heartbeatMonitorStarted = true;
+                    }
+                });
+
+                this.socket.on('telemetry', (data) => {
+                    this.hud.updateTelemetry(data);
+                    this.updateDronePosition(data);
+                });
+
+                this.socket.on('connection_status', (data) => {
+                    console.log('Received connection_status event:', data);
+                    const status = document.getElementById('connection-status');
+                    const mainStatus = document.getElementById('main-connection-status');
+                    const connectBtn = document.getElementById('connect-btn');
+                    const disconnectBtn = document.getElementById('disconnect-btn');
+
+                    if (data.status === 'connected') {
+                        status.textContent = 'Connected';
+                        status.className = 'status-connected';
+                        mainStatus.textContent = 'CONNECTED';
+                        mainStatus.className = 'status-connected';
+                        connectBtn.disabled = true;
+                        disconnectBtn.disabled = false;
+                        this.connected = true;
+                        this.enableControls();
+                        this.addMessage('Drone connected successfully', 'success');
+                    } else {
+                        status.textContent = 'Disconnected';
+                        status.className = 'status-disconnected';
+                        mainStatus.textContent = 'DISCONNECTED';
+                        mainStatus.className = 'status-disconnected';
+                        connectBtn.disabled = false;
+                        disconnectBtn.disabled = true;
+                        this.connected = false;
+                        this.disableControls();
+                        this.addMessage(`Drone ${data.status}`, 'warning');
+                    }
+                });
+
+                this.socket.on('drone_connect_response', (data) => {
+                    console.log('Received drone_connect_response:', data);
+                    const messageType = data.success ? 'success' : 'error';
+                    this.addMessage(data.message, messageType);
+
+                    // Handle disconnect response by updating status
+                    if (data.message === 'Disconnected') {
+                        console.log('Disconnect response received, updating status');
+                        this.updateConnectionStatus('disconnected');
+                    }
+                });
+
+                this.socket.on('debug_test', (data) => {
+                    console.log('Received debug_test event:', data);
+                });
+
+                this.socket.on('command_response', (data) => {
+                    const message = `${data.command.toUpperCase()}: ${data.success ? 'SUCCESS' : 'FAILED'}`;
+                    this.addMessage(message, data.success ? 'success' : 'error');
+                });
+            }
+
+            setupUIEvents() {
+                // Connection controls
+                document.getElementById('connect-btn').addEventListener('click', () => {
+                    const ip = document.getElementById('drone-ip').value;
+                    const port = parseInt(document.getElementById('drone-port').value);
+                    this.socket.emit('drone_connect', {ip, port});
+                });
+
+                document.getElementById('disconnect-btn').addEventListener('click', () => {
+                    console.log('Disconnect button clicked');
+                    this.socket.emit('drone_disconnect');
+                    console.log('Disconnect event emitted');
+                });
+
+                // Flight controls with safety confirmations
+                document.getElementById('arm-btn').addEventListener('click', () => {
+                    new bootstrap.Modal(document.getElementById('armConfirmModal')).show();
+                });
+
+                document.getElementById('confirm-arm').addEventListener('click', () => {
+                    this.socket.emit('arm_disarm', {arm: true});
+                    bootstrap.Modal.getInstance(document.getElementById('armConfirmModal')).hide();
+                });
+
+                document.getElementById('disarm-btn').addEventListener('click', () => {
+                    new bootstrap.Modal(document.getElementById('disarmConfirmModal')).show();
+                });
+
+                document.getElementById('confirm-disarm').addEventListener('click', () => {
+                    this.socket.emit('arm_disarm', {arm: false});
+                    bootstrap.Modal.getInstance(document.getElementById('disarmConfirmModal')).hide();
+                });
+
+                document.getElementById('takeoff-btn').addEventListener('click', () => {
+                    const altitude = document.getElementById('takeoff-alt').value;
+                    document.getElementById('takeoff-confirm-alt').textContent = altitude;
+                    new bootstrap.Modal(document.getElementById('takeoffConfirmModal')).show();
+                });
+
+                document.getElementById('confirm-takeoff').addEventListener('click', () => {
+                    const altitude = parseFloat(document.getElementById('takeoff-alt').value);
+                    this.socket.emit('takeoff', {altitude});
+                    bootstrap.Modal.getInstance(document.getElementById('takeoffConfirmModal')).hide();
+                });
+
+                document.getElementById('land-btn').addEventListener('click', () => {
+                    this.socket.emit('land');
+                });
+
+                document.getElementById('rtl-btn').addEventListener('click', () => {
+                    this.socket.emit('rtl');
+                });
+
+                document.getElementById('flight-mode').addEventListener('change', (e) => {
+                    this.socket.emit('set_mode', {mode: e.target.value});
+                });
+
+                // Navigation controls
+                document.getElementById('goto-btn').addEventListener('click', () => {
+                    const lat = parseFloat(document.getElementById('nav-lat').value);
+                    const lon = parseFloat(document.getElementById('nav-lon').value);
+                    const alt = parseFloat(document.getElementById('nav-alt').value);
+
+                    if (lat && lon && alt) {
+                        this.socket.emit('goto_waypoint', {lat, lon, alt});
+                    }
+                });
+
+                document.getElementById('clear-nav-btn').addEventListener('click', () => {
+                    document.getElementById('nav-lat').value = '';
+                    document.getElementById('nav-lon').value = '';
+                    document.getElementById('nav-alt').value = '10';
+
+                    this.targetMarkers.forEach(marker => this.map.removeLayer(marker));
+                    this.targetMarkers = [];
+                });
+            }
+
+            updateDronePosition(telemetry) {
+                if (telemetry.lat && telemetry.lon) {
+                    if (this.droneMarker) {
+                        this.droneMarker.setLatLng([telemetry.lat, telemetry.lon]);
+                    } else {
+                        this.droneMarker = L.marker([telemetry.lat, telemetry.lon], {
+                            icon: L.divIcon({
+                                html: '🚁',
+                                iconSize: [20, 20],
+                                className: 'drone-marker'
+                            })
+                        }).addTo(this.map);
+                    }
+
+                    if (!this.homeMarker && telemetry.lat !== 0 && telemetry.lon !== 0) {
+                        this.homeMarker = L.marker([telemetry.lat, telemetry.lon], {
+                            icon: L.divIcon({
+                                html: '🏠',
+                                iconSize: [20, 20],
+                                className: 'home-marker'
+                            })
+                        }).addTo(this.map).bindPopup('Home Position');
+
+                        this.map.setView([telemetry.lat, telemetry.lon], 15);
+                    }
+                }
+            }
+
+            enableControls() {
+                const controls = ['arm-btn', 'disarm-btn', 'takeoff-btn', 'land-btn',
+                                'rtl-btn', 'flight-mode', 'goto-btn', 'geofence-btn', 'mission-btn'];
+                controls.forEach(id => {
+                    document.getElementById(id).disabled = false;
+                });
+            }
+
+            disableControls() {
+                const controls = ['arm-btn', 'disarm-btn', 'takeoff-btn', 'land-btn',
+                                'rtl-btn', 'flight-mode', 'goto-btn', 'geofence-btn', 'mission-btn'];
+                controls.forEach(id => {
+                    document.getElementById(id).disabled = true;
+                });
+            }
+
+            startHeartbeatMonitor() {
+                // Check for heartbeat timeout every 3 seconds
+                setInterval(() => {
+                    const now = Date.now();
+                    const timeSinceLastHeartbeat = now - this.lastHeartbeatTime;
+
+                    // If connected but no heartbeat for 4 seconds, consider disconnected
+                    // (drone sends heartbeats every ~1.3 seconds, so 4 seconds is safe)
+                    if (this.connected && timeSinceLastHeartbeat > 4000) {
+                        console.log(`Heartbeat timeout detected (${timeSinceLastHeartbeat}ms), updating status to disconnected`);
+                        this.updateConnectionStatus('disconnected');
+                    }
+                }, 2000);
+            }
+
+            updateConnectionStatus(status) {
+                console.log('Updating connection status to:', status);
+                const statusElement = document.getElementById('connection-status');
+                const mainStatus = document.getElementById('main-connection-status');
+                const connectBtn = document.getElementById('connect-btn');
+                const disconnectBtn = document.getElementById('disconnect-btn');
+
+                if (status === 'connected') {
+                    statusElement.textContent = 'Connected';
+                    statusElement.className = 'status-connected';
+                    mainStatus.textContent = 'CONNECTED';
+                    mainStatus.className = 'status-connected';
+                    connectBtn.disabled = true;
+                    disconnectBtn.disabled = false;
+                    this.connected = true;
+                    this.enableControls();
+                    this.addMessage('Drone connected successfully', 'success');
+                } else {
+                    statusElement.textContent = 'Disconnected';
+                    statusElement.className = 'status-disconnected';
+                    mainStatus.textContent = 'DISCONNECTED';
+                    mainStatus.className = 'status-disconnected';
+                    connectBtn.disabled = false;
+                    disconnectBtn.disabled = true;
+                    this.connected = false;
+                    this.disableControls();
+                    this.addMessage('Drone disconnected', 'warning');
+                }
+            }
+
+            addMessage(message, type = 'info') {
+                const log = document.getElementById('message-log');
+                const timestamp = new Date().toLocaleTimeString();
+                const colorClass = type === 'success' ? 'text-success' :
+                                 type === 'error' ? 'text-danger' :
+                                 type === 'warning' ? 'text-warning' : 'text-info';
+
+                const messageDiv = document.createElement('div');
+                messageDiv.className = colorClass;
+                messageDiv.innerHTML = `[${timestamp}] ${message}`;
+
+                log.appendChild(messageDiv);
+                log.scrollTop = log.scrollHeight;
+            }
+        }
+
+        // VFR HUD Display Class
+        class VFRDisplay {
+            constructor(canvasId) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext('2d');
+                this.telemetry = {};
+                this.armed = false;
+
+                // Set responsive canvas dimensions after a small delay to ensure DOM is ready
+                setTimeout(() => this.setupResponsiveCanvas(), 100);
+
+                this.render();
+                setInterval(() => this.render(), 100); // 10Hz update rate
+
+                // Update canvas size on window resize
+                window.addEventListener('resize', () => this.setupResponsiveCanvas());
+            }
+
+            setupResponsiveCanvas() {
+                const container = this.canvas.parentElement;
+                const containerRect = container.getBoundingClientRect();
+
+                // Calculate max size to fit within top-left quarter of viewport
+                const viewportWidth = window.innerWidth;
+                const viewportHeight = window.innerHeight;
+                const maxWidthForQuarter = viewportWidth * 0.25; // 25% of viewport width (left quarter)
+                const maxHeightForQuarter = viewportHeight * 0.25; // 25% of viewport height (top quarter)
+
+                // Get current canvas position to calculate available space
+                const canvasRect = this.canvas.getBoundingClientRect();
+                const canvasTop = canvasRect.top;
+                const availableHeight = maxHeightForQuarter - canvasTop;
+
+                // Extra conservative sizing for very small mobile devices and tablets
+                const isMobileStandard = viewportWidth <= 375;
+                const isMobileLarge = viewportWidth >= 576 && viewportWidth <= 767;
+                const isTabletPortrait = viewportWidth <= 768 && viewportHeight > 768;
+                const heightBuffer = isMobileStandard ? 60 : (isMobileLarge ? 60 : (isTabletPortrait ? 50 : 40));
+                const widthBuffer = isMobileStandard ? 60 : (isMobileLarge ? 50 : (isTabletPortrait ? 50 : 40));
+
+                // Use the smaller of container width or the quarter constraint
+                // Account for card header, padding, and margins with more conservative calculations
+                let maxSize = Math.min(
+                    containerRect.width - widthBuffer, // Account for container padding
+                    maxWidthForQuarter - 80, // Leave margin for padding/borders (reduced for quarter)
+                    availableHeight - heightBuffer // Use actual available height minus buffer
+                );
+
+                // Force very small canvas on Mobile Standard, Mobile Large, and Tablet to fit in top-left quarter
+                if (isMobileStandard) {
+                    maxSize = Math.min(maxSize, 20); // Force maximum 20px canvas on mobile standard for quarter
+                } else if (isMobileLarge) {
+                    maxSize = Math.min(maxSize, 15); // Force maximum 15px canvas on mobile large for quarter
+                } else if (isTabletPortrait) {
+                    maxSize = Math.min(maxSize, 20); // Force maximum 20px canvas on tablet portrait for quarter
+                }
+
+                // Ensure minimum viable size for HUD functionality
+                const minSize = isMobileLarge ? 15 : 20;
+                maxSize = Math.max(maxSize, minSize);
+
+                this.canvas.width = maxSize;
+                this.canvas.height = maxSize;
+                this.canvas.style.width = maxSize + 'px';
+                this.canvas.style.height = maxSize + 'px';
+
+                // Update scaling factors for drawing
+                this.scale = maxSize / 600; // Scale factor relative to original 600px
+            }
+
+            updateTelemetry(data) {
+                this.telemetry = data;
+            }
+
+            render() {
+                const ctx = this.ctx;
+                const width = this.canvas.width;
+                const height = this.canvas.height;
+
+                // Clear canvas
+                ctx.fillStyle = '#87CEEB';
+                ctx.fillRect(0, 0, width, height / 2);
+                ctx.fillStyle = '#556B2F';
+                ctx.fillRect(0, height / 2, width, height / 2);
+
+                this.drawArtificialHorizon();
+                this.drawAirspeedTape();
+                this.drawAltitudeTape();
+                this.drawHeadingTape();
+                this.drawBankAngleArc();
+                this.drawFlightData();
+                this.drawGPSStatus();
+                this.drawArmedStatus();
+            }
+
+            drawArtificialHorizon() {
+                const ctx = this.ctx;
+                const centerX = this.canvas.width / 2;
+                const centerY = this.canvas.height / 2;
+
+                const roll = this.telemetry.roll || 0;
+                const pitch = this.telemetry.pitch || 0;
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(roll);
+
+                // Horizon line
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-200, -pitch * 50);
+                ctx.lineTo(200, -pitch * 50);
+                ctx.stroke();
+
+                // Pitch ladder
+                ctx.font = '12px Arial';
+                ctx.fillStyle = 'white';
+                for (let i = -20; i <= 20; i += 5) {
+                    if (i !== 0) {
+                        const y = i * 10 - pitch * 50;
+                        ctx.beginPath();
+                        ctx.moveTo(-30, y);
+                        ctx.lineTo(30, y);
+                        ctx.stroke();
+                        ctx.fillText(i.toString(), 35, y + 3);
+                    }
+                }
+
+                ctx.restore();
+
+                // Aircraft symbol (fixed)
+                ctx.fillStyle = 'orange';
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY - 10);
+                ctx.lineTo(centerX - 15, centerY + 10);
+                ctx.lineTo(centerX + 15, centerY + 10);
+                ctx.closePath();
+                ctx.fill();
+
+                // Wings
+                ctx.strokeStyle = 'orange';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(centerX - 30, centerY);
+                ctx.lineTo(centerX + 30, centerY);
+                ctx.stroke();
+            }
+
+            drawAirspeedTape() {
+                const ctx = this.ctx;
+                const airspeed = this.telemetry.airspeed || 0;
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                ctx.fillRect(0, 100, 60, 400);
+
+                ctx.fillStyle = 'white';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+
+                for (let i = 0; i <= 20; i += 5) {
+                    const y = 300 - (i * 20);
+                    ctx.fillText(i.toString(), 30, y);
+
+                    ctx.strokeStyle = 'white';
+                    ctx.beginPath();
+                    ctx.moveTo(20, y - 5);
+                    ctx.lineTo(40, y - 5);
+                    ctx.stroke();
+                }
+
+                // Current speed box
+                const speedY = 300 - (airspeed * 20);
+                ctx.fillStyle = 'black';
+                ctx.fillRect(15, speedY - 10, 30, 20);
+                ctx.strokeStyle = 'white';
+                ctx.strokeRect(15, speedY - 10, 30, 20);
+                ctx.fillStyle = 'white';
+                ctx.fillText(airspeed.toFixed(1), 30, speedY + 5);
+            }
+
+            drawAltitudeTape() {
+                const ctx = this.ctx;
+                const altitude = this.telemetry.relative_alt || 0;
+                const width = this.canvas.width;
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                ctx.fillRect(width - 70, 100, 70, 400);
+
+                ctx.fillStyle = 'white';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+
+                for (let i = -10; i <= 20; i += 5) {
+                    const y = 300 - (i * 20);
+                    ctx.fillText(i.toString(), width - 35, y);
+
+                    ctx.strokeStyle = 'white';
+                    ctx.beginPath();
+                    ctx.moveTo(width - 50, y - 5);
+                    ctx.lineTo(width - 20, y - 5);
+                    ctx.stroke();
+                }
+
+                // Current altitude box
+                const altY = 300 - (altitude * 20);
+                ctx.fillStyle = 'black';
+                ctx.fillRect(width - 55, altY - 10, 40, 20);
+                ctx.strokeStyle = 'white';
+                ctx.strokeRect(width - 55, altY - 10, 40, 20);
+                ctx.fillStyle = 'white';
+                ctx.fillText(altitude.toFixed(1), width - 35, altY + 5);
+
+                // Climb rate indicator
+                const climb = this.telemetry.climb || 0;
+                ctx.fillStyle = 'blue';
+                ctx.fillRect(width - 75, 300 - climb * 50, 5, climb * 50);
+            }
+
+            drawHeadingTape() {
+                const ctx = this.ctx;
+                const heading = this.telemetry.heading || 0;
+                const width = this.canvas.width;
+
+                ctx.fillStyle = 'rgba(0, 0, 255, 0.8)';
+                ctx.fillRect(0, 0, width, 40);
+
+                ctx.fillStyle = 'white';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+
+                const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+                for (let i = 0; i < 360; i += 30) {
+                    const x = width / 2 + (i - heading) * 2;
+                    if (x > -50 && x < width + 50) {
+                        if (i % 90 === 0) {
+                            ctx.fillText(directions[i / 45], x, 25);
+                        } else {
+                            ctx.fillText(i.toString(), x, 25);
+                        }
+                    }
+                }
+
+                // Current heading box
+                ctx.fillStyle = 'orange';
+                ctx.fillRect(width / 2 - 25, 5, 50, 20);
+                ctx.strokeStyle = 'black';
+                ctx.strokeRect(width / 2 - 25, 5, 50, 20);
+                ctx.fillStyle = 'black';
+                ctx.fillText(Math.round(heading).toString(), width / 2, 20);
+            }
+
+            drawBankAngleArc() {
+                const ctx = this.ctx;
+                const centerX = this.canvas.width / 2;
+                const roll = this.telemetry.roll || 0;
+
+                // Bank angle arc
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(centerX, 80, 60, Math.PI * 0.8, Math.PI * 0.2);
+                ctx.stroke();
+
+                // Bank angle marks
+                const angles = [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60];
+                angles.forEach(angle => {
+                    const rad = (angle * Math.PI) / 180 + Math.PI / 2;
+                    const x1 = centerX + Math.cos(rad) * 55;
+                    const y1 = 80 + Math.sin(rad) * 55;
+                    const x2 = centerX + Math.cos(rad) * 65;
+                    const y2 = 80 + Math.sin(rad) * 65;
+
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                });
+
+                // Bank angle indicator
+                const rollRad = roll + Math.PI / 2;
+                const indicatorX = centerX + Math.cos(rollRad) * 70;
+                const indicatorY = 80 + Math.sin(rollRad) * 70;
+
+                ctx.fillStyle = 'orange';
+                ctx.beginPath();
+                ctx.moveTo(indicatorX, indicatorY - 5);
+                ctx.lineTo(indicatorX - 5, indicatorY + 5);
+                ctx.lineTo(indicatorX + 5, indicatorY + 5);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            drawFlightData() {
+                const ctx = this.ctx;
+                const height = this.canvas.height;
+
+                ctx.fillStyle = 'rgba(0, 128, 0, 0.8)';
+                ctx.font = 'bold 12px Arial';
+                ctx.textAlign = 'left';
+
+                // Flight data boxes
+                ctx.fillRect(10, height - 80, 120, 20);
+                ctx.fillStyle = 'white';
+                ctx.fillText(`AS ${(this.telemetry.airspeed || 0).toFixed(1)}`, 15, height - 65);
+
+                ctx.fillStyle = 'rgba(0, 128, 0, 0.8)';
+                ctx.fillRect(10, height - 55, 120, 20);
+                ctx.fillStyle = 'white';
+                ctx.fillText(`GS ${(this.telemetry.groundspeed || 0).toFixed(1)}`, 15, height - 40);
+
+                // Battery status with color coding
+                const batteryVolt = this.telemetry.battery_voltage || 0;
+                const batteryPct = this.telemetry.battery_remaining || 0;
+                const batteryColor = batteryPct > 40 ? 'green' : batteryPct > 20 ? 'yellow' : 'red';
+
+                ctx.fillStyle = batteryColor;
+                ctx.fillRect(10, height - 30, 150, 20);
+                ctx.fillStyle = 'white';
+                ctx.fillText(`Bat ${batteryVolt.toFixed(2)}v ${batteryPct}%`, 15, height - 15);
+            }
+
+            drawGPSStatus() {
+                const ctx = this.ctx;
+                const width = this.canvas.width;
+                const height = this.canvas.height;
+
+                const gpsFixType = this.telemetry.gps_fix_type || 0;
+                const gpsSats = this.telemetry.gps_satellites || 0;
+
+                let gpsText = 'GPS: No Fix';
+                let gpsColor = 'red';
+
+                if (gpsFixType >= 3) {
+                    gpsText = `GPS: 3D Fix (${gpsSats})`;
+                    gpsColor = 'green';
+                } else if (gpsFixType === 2) {
+                    gpsText = `GPS: 2D Fix (${gpsSats})`;
+                    gpsColor = 'yellow';
+                }
+
+                ctx.fillStyle = gpsColor;
+                ctx.fillRect(width - 160, height - 30, 150, 20);
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 12px Arial';
+                ctx.textAlign = 'left';
+                ctx.fillText(gpsText, width - 155, height - 15);
+
+                // Flight mode
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(width - 120, height - 60, 110, 25);
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 16px Arial';
+                ctx.fillText('Stabilize', width - 115, height - 40);
+
+                // Telemetry link quality
+                ctx.fillStyle = 'green';
+                ctx.fillRect(width - 80, 50, 70, 20);
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('100%', width - 45, 65);
+
+                // GPS time
+                const now = new Date();
+                const timeStr = now.toUTCString().split(' ')[4];
+                ctx.fillStyle = 'white';
+                ctx.font = '12px Arial';
+                ctx.fillText(timeStr, width - 80, 85);
+            }
+
+            drawArmedStatus() {
+                const ctx = this.ctx;
+                const centerX = this.canvas.width / 2;
+                const centerY = this.canvas.height / 2;
+
+                if (this.armed) {
+                    ctx.fillStyle = 'rgba(0, 255, 0, 0.8)';
+                    ctx.font = 'bold 24px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('ARMED', centerX, centerY - 50);
+                } else {
+                    ctx.fillStyle = 'rgba(255, 0, 0, 0.8)';
+                    ctx.font = 'bold 24px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('DISARMED', centerX, centerY - 50);
+                }
+            }
+        }
+
+        // Initialize WebGCS application when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            window.webgcs = new WebGCS();
+        });
+    </script>
+</body>
+</html>

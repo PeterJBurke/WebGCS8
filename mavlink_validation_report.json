@@ -1,0 +1,73 @@
+{
+  "timestamp": "2025-09-14 18:34:49",
+  "summary": {
+    "total_tests": 5,
+    "passed_tests": 3,
+    "failed_tests": 2,
+    "success_rate": 60.0
+  },
+  "test_results": {
+    "basic_connectivity": {
+      "passed": true,
+      "tcp_connection": true,
+      "mavlink_connection": true,
+      "cleanup": true
+    },
+    "heartbeat_reception": {
+      "passed": false,
+      "failed_criteria": [
+        "minimum_heartbeats",
+        "rate_validation"
+      ],
+      "total_heartbeats": 11,
+      "rate_hz": 0.7333333333333333
+    },
+    "telemetry_processing": {
+      "passed": false,
+      "failed_criteria": [
+        "sufficient_heartbeats"
+      ],
+      "message_counts": {
+        "heartbeat": 15,
+        "attitude": 353,
+        "global_position_int": 352,
+        "vfr_hud": 351,
+        "system_time": 0,
+        "gps_raw_int": 0
+      },
+      "total_rate_hz": 53.55
+    },
+    "timing_consistency": {
+      "passed": true,
+      "timing_results": {}
+    },
+    "connection_reliability": {
+      "passed": true,
+      "successful_cycles": 3,
+      "total_cycles": 3,
+      "avg_connect_time": 0.041223764419555664,
+      "avg_disconnect_time": 0.007557233174641927,
+      "cycle_results": [
+        {
+          "success": true,
+          "connect_time": 0.039293766021728516,
+          "disconnect_time": 0.006943941116333008,
+          "heartbeats": 24
+        },
+        {
+          "success": true,
+          "connect_time": 0.04271364212036133,
+          "disconnect_time": 0.0032279491424560547,
+          "heartbeats": 26
+        },
+        {
+          "success": true,
+          "connect_time": 0.04166388511657715,
+          "disconnect_time": 0.012499809265136719,
+          "heartbeats": 28
+        }
+      ]
+    }
+  },
+  "overall_status": "FAIL"
+}
